@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026–27 Ski Season Snow Stake Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 14px;
+    }
+    h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+
+    /* Resort Cards Grid */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px;
+      border-top: 4px solid var(--resort-color, var(--accent));
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .resort-name { font-size: 1.15rem; font-weight: 700; }
+    .resort-region {
+      font-size: 0.75rem;
+      color: var(--muted);
+      background: rgba(255,255,255,0.06);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.55);
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .stat-val { font-size: 1.25rem; font-weight: 700; color: #fff; }
+    .stat-val.fresh { color: #38bdf8; }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* 5-Day Forecast Strip */
+    .forecast-title {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+    .forecast-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .f-day {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      border-radius: 6px;
+      padding: 6px 4px;
+      text-align: center;
+      font-size: 0.76rem;
+    }
+    .f-date { font-weight: 600; color: #e2e8f0; }
+    .f-snow { color: #38bdf8; font-weight: 700; margin: 3px 0; }
+    .f-snow.none { color: var(--muted); font-weight: 400; }
+    .f-temp { color: var(--muted); font-size: 0.72rem; }
+
+    /* Charts Section */
+    .chart-panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .chart-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--card-border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .resort-toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-pill.off { opacity: 0.4; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .chart-wrap { position: relative; height: 390px; width: 100%; }
+
+    @media (max-width: 600px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      .chart-wrap { height: 300px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>2026–27 Official Snow Stake & Forecast Tracker</h1>
+      <div class="meta">Season Window: Nov 15, 2026 – Apr 15, 2027 &bull; Units: Inches &amp; &deg;F</div>
+    </div>
+    <div class="meta" id="lastUpdated">Loading latest snow stakes...</div>
+  </header>
+
+  <section class="cards-grid" id="cardsGrid"></section>
+
+  <section class="chart-panel">
+    <div class="chart-controls">
+      <div class="tabs">
+        <button class="tab-btn active" data-metric="season_total">Season Snowfall Total (in)</button>
+        <button class="tab-btn" data-metric="base_depth">Base Depth (in)</button>
+        <button class="tab-btn" data-metric="snow_24h">Daily 24h New Snow (in)</button>
+      </div>
+      <div class="resort-toggles" id="resortToggles"></div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="snowChart"></canvas>
+    </div>
+  </section>
+</div>
+
+<script>
+const RESORTS = [
+  { id: "keystone", name: "Keystone", region: "CO • 11,237' Stake", color: "#38bdf8" },
+  { id: "breckenridge", name: "Breckenridge", region: "CO • 11,237' Stake", color: "#f97316" },
+  { id: "beaver_creek", name: "Beaver Creek", region: "CO • Mid-Mtn Stake", color: "#a855f7" },
+  { id: "vail", name: "Vail", region: "CO • Mid-Mtn Stake", color: "#22c55e" },
+  { id: "crested_butte", name: "Crested Butte", region: "CO • Mid-Mtn Stake", color: "#eab308" },
+  { id: "palisades_tahoe", name: "Palisades Tahoe", region: "CA • 8,000' Mid-Mtn", color: "#f43f5e" }
+];
+
+let appData = null;
+let currentMetric = "season_total";
+let activeResorts = new Set(RESORTS.map(r => r.id));
+let chartInstance = null;
+
+function generateSeasonDates() {
+  const dates = [];
+  let cur = new Date("2026-11-15T12:00:00");
+  const end = new Date("2027-04-15T12:00:00");
+  while (cur <= end) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+function formatShortDate(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${Number(m)}/${Number(d)}`;
+}
+
+function renderCards() {
+  const grid = document.getElementById("cardsGrid");
+  const dates = Object.keys(appData.history).sort();
+  const latestDate = dates[dates.length - 1];
+  const latestDay = appData.history[latestDate] || {};
+
+  document.getElementById("lastUpdated").textContent = `Last Updated: ${appData.last_updated}`;
+
+  grid.innerHTML = RESORTS.map(r => {
+    const s = latestDay[r.id] || { snow_24h: 0, snow_7d: 0, base_depth: 0, season_total: 0 };
+    const fc = (appData.forecasts && appData.forecasts[r.id]) || [];
+
+    const forecastHTML = fc.slice(0, 5).map(day => {
+      const hasSnow = day.snow && day.snow !== '0"' && day.snow !== '0 in';
+      return `
+        <div class="f-day">
+          <div class="f-date">${day.day}</div>
+          <div class="f-snow ${hasSnow ? '' : 'none'}">${day.snow || '0"'}</div>
+          <div class="f-temp">${day.high}° / ${day.low}°</div>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="card" style="--resort-color: ${r.color}">
+        <div class="card-header">
+          <div class="resort-name">${r.name}</div>
+          <div class="resort-region">${r.region}</div>
+        </div>
+        <div class="stats-row">
+          <div>
+            <div class="stat-val fresh">${s.snow_24h}"</div>
+            <div class="stat-lbl">24h Snow</div>
+          </div>
+          <div>
+            <div class="stat-val">${s.snow_7d}"</div>
+            <div class="stat-lbl">7-Day</div>
+          </div>
+          <div>
+            <div class="stat-val">${s.base_depth}"</div>
+            <div class="stat-lbl">Base Depth</div>
+          </div>
+          <div>
+            <div class="stat-val">${s.season_total}"</div>
+            <div class="stat-lbl">Season</div>
+          </div>
+        </div>
+        <div class="forecast-title">5-Day Mountain Forecast</div>
+        <div class="forecast-strip">${forecastHTML}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderToggles() {
+  const wrap = document.getElementById("resortToggles");
+  wrap.innerHTML = RESORTS.map(r => `
+    <div class="toggle-pill ${activeResorts.has(r.id) ? '' : 'off'}" data-id="${r.id}">
+      <span class="dot" style="background:${r.color}"></span>
+      <span>${r.name}</span>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll(".toggle-pill").forEach(el => {
+    el.addEventListener("click", () => {
+      const id = el.dataset.id;
+      if (activeResorts.has(id)) {
+        if (activeResorts.size > 1) activeResorts.delete(id);
+      } else {
+        activeResorts.add(id);
+      }
+      renderToggles();
+      renderChart();
+    });
+  });
+}
+
+function renderChart() {
+  const ctx = document.getElementById("snowChart").getContext("2d");
+  const allDates = generateSeasonDates();
+  const isBar = currentMetric === "snow_24h";
+
+  const datasets = RESORTS.filter(r => activeResorts.has(r.id)).map(r => {
+    const series = allDates.map(d => {
+      const dayObj = appData.history[d];
+      if (!dayObj || !dayObj[r.id]) return null;
+      return dayObj[r.id][currentMetric];
+    });
+    return {
+      label: r.name,
+      data: series,
+      borderColor: r.color,
+      backgroundColor: isBar ? r.color : r.color + "22",
+      borderWidth: isBar ? 1 : 2.5,
+      pointRadius: 2,
+      pointHoverRadius: 5,
+      spanGaps: true,
+      tension: 0.2
+    };
+  });
+
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: isBar ? "bar" : "line",
+    data: {
+      labels: allDates.map(formatShortDate),
+      datasets
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: "#e2e8f0" } },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y ?? "—"} in`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: "#94a3b8", maxTicksLimit: 18 },
+          grid: { color: "rgba(51,65,85,0.35)" }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: "#94a3b8", callback: v => v + '"' },
+          grid: { color: "rgba(51,65,85,0.35)" }
+        }
+      }
+    }
+  });
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentMetric = btn.dataset.metric;
+    renderChart();
+  });
+});
+
+fetch(`snow_data.json?t=${Date.now()}`)
+  .then(res => res.json())
+  .then(data => {
+    appData = data;
+    renderCards();
+    renderToggles();
+    renderChart();
+  })
+  .catch(err => {
+    document.getElementById("lastUpdated").textContent = "Error loading snow_data.json";
+    console.error(err);
+  });
+</script>
+</body>
+</html>
