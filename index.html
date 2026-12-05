@@ -22,7 +22,7 @@
       padding: 20px;
       line-height: 1.45;
     }
-    .container { max-width: 1360px; margin: 0 auto; }
+    .container { max-width: 1400px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -39,7 +39,7 @@
     /* Resort Cards Grid */
     .cards-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
       gap: 16px;
       margin-bottom: 28px;
     }
@@ -66,17 +66,19 @@
     }
     .stats-row {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
       background: rgba(15, 23, 42, 0.55);
-      padding: 10px;
+      padding: 10px 6px;
       border-radius: 8px;
       margin-bottom: 12px;
       text-align: center;
     }
-    .stat-val { font-size: 1.25rem; font-weight: 700; color: #fff; }
+    .stat-val { font-size: 1.15rem; font-weight: 700; color: #fff; }
     .stat-val.fresh { color: #38bdf8; }
-    .stat-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val.terrain { color: #4ade80; }
+    .stat-lbl { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-sub { font-size: 0.68rem; color: var(--muted); margin-top: 1px; }
 
     /* 5-Day Forecast Strip */
     .forecast-title {
@@ -164,7 +166,7 @@
   <header>
     <div>
       <h1>2026–27 Official Snow Stake & Forecast Tracker</h1>
-      <div class="meta">Season Window: Nov 15, 2026 – Apr 15, 2027 &bull; Units: Inches &amp; &deg;F</div>
+      <div class="meta">Season Window: Nov 15, 2026 – Apr 15, 2027 &bull; Units: Inches, % Open &amp; &deg;F</div>
     </div>
     <div class="meta" id="lastUpdated">Loading latest snow stakes...</div>
   </header>
@@ -177,6 +179,7 @@
         <button class="tab-btn active" data-metric="season_total">Season Snowfall Total (in)</button>
         <button class="tab-btn" data-metric="base_depth">Base Depth (in)</button>
         <button class="tab-btn" data-metric="snow_24h">Daily 24h New Snow (in)</button>
+        <button class="tab-btn" data-metric="terrain_pct">Terrain Open (%)</button>
       </div>
       <div class="resort-toggles" id="resortToggles"></div>
     </div>
@@ -226,8 +229,14 @@ function renderCards() {
   document.getElementById("lastUpdated").textContent = `Last Updated: ${appData.last_updated}`;
 
   grid.innerHTML = RESORTS.map(r => {
-    const s = latestDay[r.id] || { snow_24h: 0, snow_7d: 0, base_depth: 0, season_total: 0 };
+    const s = latestDay[r.id] || {
+      snow_24h: 0, snow_7d: 0, base_depth: 0, season_total: 0,
+      trails_open: 0, trails_total: 0, terrain_pct: 0
+    };
     const fc = (appData.forecasts && appData.forecasts[r.id]) || [];
+
+    const pctDisplay = s.terrain_pct != null ? `${s.terrain_pct}%` : "—";
+    const trailsDisplay = s.trails_total > 0 ? `${s.trails_open}/${s.trails_total} trails` : "trails";
 
     const forecastHTML = fc.slice(0, 5).map(day => {
       const hasSnow = day.snow && day.snow !== '0"' && day.snow !== '0 in';
@@ -262,6 +271,11 @@ function renderCards() {
           <div>
             <div class="stat-val">${s.season_total}"</div>
             <div class="stat-lbl">Season</div>
+          </div>
+          <div>
+            <div class="stat-val terrain">${pctDisplay}</div>
+            <div class="stat-lbl">Open</div>
+            <div class="stat-sub">${trailsDisplay}</div>
           </div>
         </div>
         <div class="forecast-title">5-Day Mountain Forecast</div>
@@ -298,12 +312,14 @@ function renderChart() {
   const ctx = document.getElementById("snowChart").getContext("2d");
   const allDates = generateSeasonDates();
   const isBar = currentMetric === "snow_24h";
+  const isPct = currentMetric === "terrain_pct";
+  const unitSuffix = isPct ? "%" : '"';
 
   const datasets = RESORTS.filter(r => activeResorts.has(r.id)).map(r => {
     const series = allDates.map(d => {
       const dayObj = appData.history[d];
       if (!dayObj || !dayObj[r.id]) return null;
-      return dayObj[r.id][currentMetric];
+      return dayObj[r.id][currentMetric] ?? null;
     });
     return {
       label: r.name,
@@ -334,7 +350,17 @@ function renderChart() {
         legend: { labels: { color: "#e2e8f0" } },
         tooltip: {
           callbacks: {
-            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y ?? "—"} in`
+            label: ctx => {
+              const val = ctx.parsed.y;
+              if (val == null) return `${ctx.dataset.label}: —`;
+              if (isPct) {
+                const isoDate = allDates[ctx.dataIndex];
+                const rec = appData.history[isoDate]?.[RESORTS.find(r => r.name === ctx.dataset.label)?.id];
+                const trailNote = rec && rec.trails_total > 0 ? ` (${rec.trails_open}/${rec.trails_total} trails)` : "";
+                return `${ctx.dataset.label}: ${val}%${trailNote}`;
+              }
+              return `${ctx.dataset.label}: ${val} in`;
+            }
           }
         }
       },
@@ -345,7 +371,8 @@ function renderChart() {
         },
         y: {
           beginAtZero: true,
-          ticks: { color: "#94a3b8", callback: v => v + '"' },
+          suggestedMax: isPct ? 100 : undefined,
+          ticks: { color: "#94a3b8", callback: v => v + unitSuffix },
           grid: { color: "rgba(51,65,85,0.35)" }
         }
       }
