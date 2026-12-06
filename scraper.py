@@ -5,66 +5,26 @@ from zoneinfo import ZoneInfo
 import urllib.request
 
 DATA_FILE = "snow_data.json"
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-}
 NWS_HEADERS = {
     "User-Agent": "(ski-snow-tracker, github-actions@users.noreply.github.com)",
     "Accept": "application/geo+json,application/json",
 }
 
-RESORT_META = {
-    "keystone": {
-        "name": "Keystone",
-        "lat": 39.5817,
-        "lon": -105.9436,
-        "ots_page": "https://www.onthesnow.com/colorado/keystone/skireport",
-        "ots_state": "https://www.onthesnow.com/colorado/skireport",
-    },
-    "breckenridge": {
-        "name": "Breckenridge",
-        "lat": 39.4806,
-        "lon": -106.0667,
-        "ots_page": "https://www.onthesnow.com/colorado/breckenridge/skireport",
-        "ots_state": "https://www.onthesnow.com/colorado/skireport",
-    },
-    "beaver_creek": {
-        "name": "Beaver Creek",
-        "lat": 39.6042,
-        "lon": -106.5165,
-        "ots_page": "https://www.onthesnow.com/colorado/beaver-creek/skireport",
-        "ots_state": "https://www.onthesnow.com/colorado/skireport",
-    },
-    "vail": {
-        "name": "Vail",
-        "lat": 39.6061,
-        "lon": -106.3550,
-        "ots_page": "https://www.onthesnow.com/colorado/vail/skireport",
-        "ots_state": "https://www.onthesnow.com/colorado/skireport",
-    },
-    "crested_butte": {
-        "name": "Crested Butte Mountain Resort",
-        "lat": 38.8997,
-        "lon": -106.9658,
-        "ots_page": "https://www.onthesnow.com/colorado/crested-butte-mountain-resort/skireport",
-        "ots_state": "https://www.onthesnow.com/colorado/skireport",
-    },
-    "palisades_tahoe": {
-        "name": "Palisades Tahoe",
-        "lat": 39.1969,
-        "lon": -120.2356,
-        "ots_page": "https://www.onthesnow.com/california/palisades-tahoe/skireport",
-        "ots_state": "https://www.onthesnow.com/california/skireport",
-    },
+# Mid-mountain stake coordinates & elevations (meters) for each resort
+RESORTS = {
+    "keystone": {"lat": 39.5817, "lon": -105.9436, "elev_m": 3425, "trails_total": 140},
+    "breckenridge": {"lat": 39.4806, "lon": -106.0667, "elev_m": 3425, "trails_total": 192},
+    "beaver_creek": {"lat": 39.6042, "lon": -106.5165, "elev_m": 3290, "trails_total": 167},
+    "vail": {"lat": 39.6061, "lon": -106.3550, "elev_m": 3350, "trails_total": 278},
+    "crested_butte": {"lat": 38.8997, "lon": -106.9658, "elev_m": 3260, "trails_total": 165},
+    "palisades_tahoe": {"lat": 39.1969, "lon": -120.2356, "elev_m": 2440, "trails_total": 296},
 }
 
 
-def fetch_text(url: str, custom_headers=None) -> str:
-    req = urllib.request.Request(url, headers=custom_headers or HEADERS)
+def fetch_json(url: str, headers=None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=25) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
 
 def to_int(val, default=0) -> int:
@@ -74,126 +34,35 @@ def to_int(val, default=0) -> int:
     return int(m.group(0)) if m else default
 
 
-def strip_tags(html: str) -> str:
-    text = re.sub(r"<script[^>]*>.*?</script>", " ", html, flags=re.DOTALL | re.I)
-    text = re.sub(r"<style[^>]*>.*?</style>", " ", text, flags=re.DOTALL | re.I)
-    text = re.sub(r"<[^>]+>", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def deep_find_numbers(obj, target_keys: set, found: dict):
-    """Recursively searches JSON structures for matching metric keys regardless of nesting."""
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            kl = k.lower()
-            if kl in target_keys and isinstance(v, (int, float, str)):
-                num = to_int(v, default=-1)
-                if num >= 0 and kl not in found:
-                    found[kl] = num
-            else:
-                deep_find_numbers(v, target_keys, found)
-    elif isinstance(obj, list):
-        for item in obj:
-            deep_find_numbers(item, target_keys, found)
-
-
-def parse_onthesnow_resort(html: str) -> dict:
-    """Extracts 24h, 7d, base depth, season total, and open/total runs from OnTheSnow HTML + JSON."""
-    plain = strip_tags(html)
-
-    def grab_labeled(patterns):
-        for pat in patterns:
-            m = re.search(pat, plain, re.I)
-            if m:
-                return int(m.group(1))
-        return None
-
-    snow_24h = grab_labeled([
-        r"(?:24\s*h(?:our)?|last\s*24\s*h(?:ours)?)\s*(?:snowfall)?\s*[:\-]?\s*(\d+)\s*(?:\"|in)",
-        r"(\d+)\s*(?:\"|in)\s*(?:24\s*h(?:our)?|last\s*24)",
-    ])
-    snow_7d = grab_labeled([
-        r"(?:7\s*day|last\s*7\s*days)\s*(?:snowfall)?\s*[:\-]?\s*(\d+)\s*(?:\"|in)",
-        r"(\d+)\s*(?:\"|in)\s*(?:7\s*day|last\s*7)",
-    ])
-    base_depth = grab_labeled([
-        r"(\d+)\s*(?:\"|in)\s*(?:Mid\s*Mountain|Base\s*Depth|Base)",
-        r"(?:Base\s*Depth|Snow\s*depth)\s*[:\-]?\s*(\d+)\s*(?:\"|in)",
-    ])
-    season_total = grab_labeled([
-        r"(?:Season\s*Total|Current\s*Season)\s*[:\-]?\s*(\d+)\s*(?:\"|in)",
-        r"(\d+)\s*(?:\"|in)\s*(?:Season\s*Total|Current\s*Season)",
-    ])
-
-    runs_match = re.search(r"(\d+)\s*(?:of|/)\s*(\d+)\s*(?:runs|trails)", plain, re.I)
-    trails_open = int(runs_match.group(1)) if runs_match else 0
-    trails_total = int(runs_match.group(2)) if runs_match else 0
-
-    # Also inspect embedded __NEXT_DATA__ JSON for any metric not caught in visible text
-    nm = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html, re.DOTALL)
-    if nm:
-        try:
-            next_obj = json.loads(nm.group(1))
-            found = {}
-            deep_find_numbers(
-                next_obj,
-                {"last24", "last7days", "base", "middle", "season", "open", "total", "runsopen", "runstotal"},
-                found,
-            )
-            # OnTheSnow __NEXT_DATA__ stores snow depths in centimeters
-            if snow_24h is None and "last24" in found:
-                snow_24h = round(found["last24"] / 2.54)
-            if snow_7d is None and "last7days" in found:
-                snow_7d = round(found["last7days"] / 2.54)
-            if base_depth is None and ("middle" in found or "base" in found):
-                cm_val = found.get("middle") or found.get("base", 0)
-                base_depth = round(cm_val / 2.54)
-            if season_total is None and "season" in found:
-                season_total = round(found["season"] / 2.54)
-            if trails_total == 0 and "open" in found and "total" in found:
-                trails_open, trails_total = found["open"], found["total"]
-        except Exception:
-            pass
-
-    terrain_pct = round((trails_open / trails_total) * 100) if trails_total > 0 else 0
-
-    return {
-        "snow_24h": snow_24h or 0,
-        "snow_7d": snow_7d or 0,
-        "base_depth": base_depth or 0,
-        "season_total": season_total or 0,
-        "trails_open": trails_open,
-        "trails_total": trails_total,
-        "terrain_pct": terrain_pct,
-    }
-
-
-def parse_state_table_fallback(state_html: str, resort_name: str) -> dict:
-    """Fallback parser reading OnTheSnow's state-level overview table row for the resort."""
-    plain = strip_tags(state_html)
-    # Row pattern: <Resort Name> <Base>" <Open>/<Total> Lifts <Open>/<Total> Runs <3Day>"
-    pat = re.compile(
-        rf"{re.escape(resort_name)}\s+(\d+)(?:-\d+)?\"\s+\d+\s*/\s*\d+\s+(\d+)\s*/\s*(\d+)",
-        re.I,
+def fetch_mountain_snow(lat: float, lon: float, elev_m: int) -> dict:
+    """Fetches observed past-7-day daily snowfall and current snowpack depth at mid-mountain elevation."""
+    url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        f"&elevation={elev_m}&daily=snowfall_sum&hourly=snow_depth"
+        f"&past_days=7&forecast_days=1&precipitation_unit=inch&timezone=America%2FDenver"
     )
-    m = pat.search(plain)
-    if not m:
-        return {}
-    base_d = int(m.group(1))
-    t_open = int(m.group(2))
-    t_tot = int(m.group(3))
+    res = fetch_json(url)
+    daily_snow = res.get("daily", {}).get("snowfall_sum", [])
+    # Past 7 completed days + today's morning accumulation
+    snow_24h = round(daily_snow[-2]) if len(daily_snow) >= 2 and daily_snow[-2] is not None else 0
+    valid_7d = [x for x in daily_snow[:-1] if x is not None]
+    snow_7d = round(sum(valid_7d[-7:]))
+
+    # Latest snow_depth is returned in meters -> convert to inches
+    depths = [d for d in res.get("hourly", {}).get("snow_depth", []) if d is not None]
+    base_depth = round(depths[-1] * 39.3701) if depths else 0
+
     return {
-        "base_depth": base_d,
-        "trails_open": t_open,
-        "trails_total": t_tot,
-        "terrain_pct": round((t_open / t_tot) * 100) if t_tot > 0 else 0,
+        "snow_24h": snow_24h,
+        "snow_7d": snow_7d,
+        "base_depth": base_depth,
     }
 
 
 def fetch_nws_5day(lat: float, lon: float) -> list:
-    points = json.loads(fetch_text(f"https://api.weather.gov/points/{lat},{lon}", NWS_HEADERS))
+    points = fetch_json(f"https://api.weather.gov/points/{lat},{lon}", NWS_HEADERS)
     forecast_url = points["properties"]["forecast"]
-    fc_data = json.loads(fetch_text(forecast_url, NWS_HEADERS))
+    fc_data = fetch_json(forecast_url, NWS_HEADERS)
     periods = fc_data.get("properties", {}).get("periods", [])
 
     daily = []
@@ -240,64 +109,44 @@ def main():
     with open(DATA_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    # Find most recent prior date to protect cumulative season totals if a field is missing
     prior_dates = [d for d in sorted(data["history"].keys()) if d < today_str]
     last_known = data["history"][prior_dates[-1]] if prior_dates else {}
-
-    state_cache = {}
+    existing_today = data["history"].get(today_str, {})
     today_entry = {}
 
-    for key, meta in RESORT_META.items():
+    for key, meta in RESORTS.items():
         prev = last_known.get(key, {})
-        stats = {}
+        cur_saved = existing_today.get(key, {})
         try:
-            html = fetch_text(meta["ots_page"])
-            stats = parse_onthesnow_resort(html)
-            print(f"[LIVE] {key}: 24h={stats['snow_24h']}\" 7d={stats['snow_7d']}\" base={stats['base_depth']}\" season={stats['season_total']}\" trails={stats['trails_open']}/{stats['trails_total']}")
+            obs = fetch_mountain_snow(meta["lat"], meta["lon"], meta["elev_m"])
+            prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
+            season_total = prev_season + obs["snow_24h"]
+            base_depth = max(obs["base_depth"], prev.get("base_depth", 0))
+
+            trails_open = cur_saved.get("trails_open") or prev.get("trails_open", 0)
+            trails_total = cur_saved.get("trails_total") or prev.get("trails_total", meta["trails_total"])
+            terrain_pct = round((trails_open / trails_total) * 100) if trails_total > 0 else 0
+
+            today_entry[key] = {
+                "snow_24h": obs["snow_24h"],
+                "snow_7d": obs["snow_7d"],
+                "base_depth": base_depth,
+                "season_total": season_total,
+                "trails_open": trails_open,
+                "trails_total": trails_total,
+                "terrain_pct": terrain_pct,
+            }
+            print(f"[OK] {key}: 24h={obs['snow_24h']}\" 7d={obs['snow_7d']}\" base={base_depth}\" season={season_total}\"")
         except Exception as e:
-            print(f"[WARN] {key} resort page failed ({e}), trying state table fallback...")
-
-        # Supplement with state table if trails or base depth came back 0
-        if stats.get("trails_total", 0) == 0 or stats.get("base_depth", 0) == 0:
-            try:
-                st_url = meta["ots_state"]
-                if st_url not in state_cache:
-                    state_cache[st_url] = fetch_text(st_url)
-                fb = parse_state_table_fallback(state_cache[st_url], meta["name"])
-                for k_fb, v_fb in fb.items():
-                    if stats.get(k_fb, 0) == 0 and v_fb > 0:
-                        stats[k_fb] = v_fb
-            except Exception as e:
-                print(f"[WARN] {key} state table fallback failed: {e}")
-
-        # Ensure cumulative season_total never drops below prior day's total
-        prev_season = prev.get("season_total", 0)
-        if stats.get("season_total", 0) < prev_season:
-            # If 24h snow was captured but season total wasn't exposed, increment season total
-            if stats.get("snow_24h", 0) > 0:
-                stats["season_total"] = prev_season + stats["snow_24h"]
-            else:
-                stats["season_total"] = prev_season
-
-        if stats.get("base_depth", 0) == 0:
-            stats["base_depth"] = prev.get("base_depth", 0)
-
-        today_entry[key] = {
-            "snow_24h": stats.get("snow_24h", 0),
-            "snow_7d": stats.get("snow_7d", 0),
-            "base_depth": stats.get("base_depth", 0),
-            "season_total": stats.get("season_total", 0),
-            "trails_open": stats.get("trails_open", 0),
-            "trails_total": stats.get("trails_total", 0),
-            "terrain_pct": stats.get("terrain_pct", 0),
-        }
+            print(f"[WARN] {key} update failed: {e}")
+            today_entry[key] = cur_saved or prev
 
         try:
             fc = fetch_nws_5day(meta["lat"], meta["lon"])
             if fc:
                 data["forecasts"][key] = fc
         except Exception as e:
-            print(f"[WARN] {key} NWS forecast failed: {e}")
+            print(f"[WARN] {key} forecast failed: {e}")
 
     data["history"][today_str] = today_entry
     data["last_updated"] = now.strftime("%Y-%m-%d %I:%M %p %Z")
@@ -305,7 +154,7 @@ def main():
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
 
-    print(f"Finished updating {today_str}.")
+    print(f"Successfully updated {today_str}.")
 
 
 if __name__ == "__main__":
