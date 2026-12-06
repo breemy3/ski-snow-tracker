@@ -2,7 +2,6 @@ name: Daily Snow Stake Update
 
 on:
   schedule:
-    # Runs daily at 13:43 UTC (6:43 AM MST / 7:43 AM MDT)
     - cron: '43 13 * * *'
   workflow_dispatch:
 
@@ -30,4 +29,5 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add snow_data.json
           git diff --staged --quiet || git commit -m "Update daily snow stake totals"
+          git pull --rebase origin main
           git push
