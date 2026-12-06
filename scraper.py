@@ -5,26 +5,69 @@ from zoneinfo import ZoneInfo
 import urllib.request
 
 DATA_FILE = "snow_data.json"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
 NWS_HEADERS = {
     "User-Agent": "(ski-snow-tracker, github-actions@users.noreply.github.com)",
     "Accept": "application/geo+json,application/json",
 }
 
-# Mid-mountain stake coordinates & elevations (meters) for each resort
 RESORTS = {
-    "keystone": {"lat": 39.5817, "lon": -105.9436, "elev_m": 3425, "trails_total": 140},
-    "breckenridge": {"lat": 39.4806, "lon": -106.0667, "elev_m": 3425, "trails_total": 192},
-    "beaver_creek": {"lat": 39.6042, "lon": -106.5165, "elev_m": 3290, "trails_total": 167},
-    "vail": {"lat": 39.6061, "lon": -106.3550, "elev_m": 3350, "trails_total": 278},
-    "crested_butte": {"lat": 38.8997, "lon": -106.9658, "elev_m": 3260, "trails_total": 165},
-    "palisades_tahoe": {"lat": 39.1969, "lon": -120.2356, "elev_m": 2440, "trails_total": 296},
+    "keystone": {
+        "lat": 39.5817,
+        "lon": -105.9436,
+        "elev_m": 3425,
+        "trails_total": 144,
+        "cos_url": "https://coloradoonskis.com/resorts/keystone/",
+    },
+    "breckenridge": {
+        "lat": 39.4806,
+        "lon": -106.0667,
+        "elev_m": 3425,
+        "trails_total": 192,
+        "cos_url": "https://coloradoonskis.com/resorts/breckenridge/",
+    },
+    "beaver_creek": {
+        "lat": 39.6042,
+        "lon": -106.5165,
+        "elev_m": 3290,
+        "trails_total": 167,
+        "cos_url": "https://coloradoonskis.com/resorts/beaver-creek/",
+    },
+    "vail": {
+        "lat": 39.6061,
+        "lon": -106.3550,
+        "elev_m": 3350,
+        "trails_total": 278,
+        "cos_url": "https://coloradoonskis.com/resorts/vail/",
+    },
+    "crested_butte": {
+        "lat": 38.8997,
+        "lon": -106.9658,
+        "elev_m": 3260,
+        "trails_total": 165,
+        "cos_url": "https://coloradoonskis.com/resorts/crested-butte/",
+    },
+    "palisades_tahoe": {
+        "lat": 39.1969,
+        "lon": -120.2356,
+        "elev_m": 2440,
+        "trails_total": 296,
+        "cos_url": None,
+    },
 }
 
 
-def fetch_json(url: str, headers=None) -> dict:
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "Mozilla/5.0"})
+def fetch_text(url: str, headers=None) -> str:
+    req = urllib.request.Request(url, headers=headers or HEADERS)
     with urllib.request.urlopen(req, timeout=25) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="ignore"))
+        return resp.read().decode("utf-8", errors="ignore")
+
+
+def fetch_json(url: str, headers=None) -> dict:
+    return json.loads(fetch_text(url, headers))
 
 
 def to_int(val, default=0) -> int:
@@ -34,29 +77,46 @@ def to_int(val, default=0) -> int:
     return int(m.group(0)) if m else default
 
 
-def fetch_mountain_snow(lat: float, lon: float, elev_m: int) -> dict:
-    """Fetches observed past-7-day daily snowfall and current snowpack depth at mid-mountain elevation."""
-    url = (
-        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-        f"&elevation={elev_m}&daily=snowfall_sum&hourly=snow_depth"
-        f"&past_days=7&forecast_days=1&precipitation_unit=inch&timezone=America%2FDenver"
+def fetch_official_resort_mirror(url: str) -> dict:
+    """Extracts official resort-reported 24h snow, base depth, and open runs from ColoradoOnSkis."""
+    html = fetch_text(url)
+    plain = re.sub(r"<[^>]+>", " ", html)
+    plain = re.sub(r"\s+", " ", plain)
+
+    # Matches: "3 inches of new snow overnight on an 18-inch base, and 15 of 144 runs open (10%)"
+    m = re.search(
+        r"(\d+)\s*inch(?:es)?\s+of\s+new\s+snow\s+overnight\s+on\s+an\s+(\d+)-inch\s+base(?:,\s*and\s+(\d+)\s+of\s+(\d+)\s+runs\s+open)?",
+        plain,
+        re.I,
     )
-    res = fetch_json(url)
-    daily_snow = res.get("daily", {}).get("snowfall_sum", [])
-    # Past 7 completed days + today's morning accumulation
-    snow_24h = round(daily_snow[-2]) if len(daily_snow) >= 2 and daily_snow[-2] is not None else 0
-    valid_7d = [x for x in daily_snow[:-1] if x is not None]
-    snow_7d = round(sum(valid_7d[-7:]))
+    if not m:
+        raise ValueError("Could not match resort report summary string")
 
-    # Latest snow_depth is returned in meters -> convert to inches
-    depths = [d for d in res.get("hourly", {}).get("snow_depth", []) if d is not None]
-    base_depth = round(depths[-1] * 39.3701) if depths else 0
-
+    snow_24h = int(m.group(1))
+    base_depth = int(m.group(2))
+    trails_open = int(m.group(3)) if m.group(3) else 0
+    trails_total = int(m.group(4)) if m.group(4) else 0
     return {
         "snow_24h": snow_24h,
-        "snow_7d": snow_7d,
         "base_depth": base_depth,
+        "trails_open": trails_open,
+        "trails_total": trails_total,
     }
+
+
+def fetch_open_meteo_24h(lat: float, lon: float, elev_m: int) -> dict:
+    """Sums the last 24 hourly snowfall readings up to current morning report time."""
+    url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        f"&elevation={elev_m}&hourly=snowfall,snow_depth"
+        f"&past_hours=24&forecast_hours=1&precipitation_unit=inch"
+    )
+    res = fetch_json(url)
+    hourly_snow = [x for x in res.get("hourly", {}).get("snowfall", []) if x is not None]
+    snow_24h = round(sum(hourly_snow))
+    depths = [d for d in res.get("hourly", {}).get("snow_depth", []) if d is not None]
+    base_depth = round(depths[-1] * 39.3701) if depths else 0
+    return {"snow_24h": snow_24h, "base_depth": base_depth}
 
 
 def fetch_nws_5day(lat: float, lon: float) -> list:
@@ -92,6 +152,15 @@ def fetch_nws_5day(lat: float, lon: float) -> list:
     return daily
 
 
+def compute_rolling_7d(history: dict, resort_key: str, today_str: str, today_24h: int) -> int:
+    """Sums the last 6 logged days + today's 24h snowfall."""
+    prior_dates = [d for d in sorted(history.keys()) if d < today_str][-6:]
+    total = today_24h
+    for d in prior_dates:
+        total += history[d].get(resort_key, {}).get("snow_24h", 0)
+    return total
+
+
 def main():
     mst = ZoneInfo("America/Denver")
     now = datetime.now(mst)
@@ -117,29 +186,42 @@ def main():
     for key, meta in RESORTS.items():
         prev = last_known.get(key, {})
         cur_saved = existing_today.get(key, {})
-        try:
-            obs = fetch_mountain_snow(meta["lat"], meta["lon"], meta["elev_m"])
-            prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
-            season_total = prev_season + obs["snow_24h"]
-            base_depth = max(obs["base_depth"], prev.get("base_depth", 0))
+        obs = {}
 
-            trails_open = cur_saved.get("trails_open") or prev.get("trails_open", 0)
-            trails_total = cur_saved.get("trails_total") or prev.get("trails_total", meta["trails_total"])
-            terrain_pct = round((trails_open / trails_total) * 100) if trails_total > 0 else 0
+        if meta.get("cos_url"):
+            try:
+                obs = fetch_official_resort_mirror(meta["cos_url"])
+                print(f"[OFFICIAL] {key}: 24h={obs['snow_24h']}\" base={obs['base_depth']}\" runs={obs['trails_open']}/{obs['trails_total']}")
+            except Exception as e:
+                print(f"[WARN] {key} mirror failed ({e}), using Open-Meteo 24h...")
 
-            today_entry[key] = {
-                "snow_24h": obs["snow_24h"],
-                "snow_7d": obs["snow_7d"],
-                "base_depth": base_depth,
-                "season_total": season_total,
-                "trails_open": trails_open,
-                "trails_total": trails_total,
-                "terrain_pct": terrain_pct,
-            }
-            print(f"[OK] {key}: 24h={obs['snow_24h']}\" 7d={obs['snow_7d']}\" base={base_depth}\" season={season_total}\"")
-        except Exception as e:
-            print(f"[WARN] {key} update failed: {e}")
-            today_entry[key] = cur_saved or prev
+        if not obs:
+            try:
+                obs = fetch_open_meteo_24h(meta["lat"], meta["lon"], meta["elev_m"])
+                print(f"[METEO] {key}: 24h={obs['snow_24h']}\" base={obs['base_depth']}\"")
+            except Exception as e:
+                print(f"[WARN] {key} Open-Meteo failed ({e})")
+                obs = {}
+
+        snow_24h = obs.get("snow_24h", cur_saved.get("snow_24h", 0))
+        base_depth = max(obs.get("base_depth", 0), prev.get("base_depth", 0))
+        prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
+        season_total = prev_season + snow_24h
+        snow_7d = compute_rolling_7d(data["history"], key, today_str, snow_24h)
+
+        trails_open = obs.get("trails_open") or cur_saved.get("trails_open") or prev.get("trails_open", 0)
+        trails_total = obs.get("trails_total") or cur_saved.get("trails_total") or prev.get("trails_total", meta["trails_total"])
+        terrain_pct = round((trails_open / trails_total) * 100) if trails_total > 0 else 0
+
+        today_entry[key] = {
+            "snow_24h": snow_24h,
+            "snow_7d": snow_7d,
+            "base_depth": base_depth,
+            "season_total": season_total,
+            "trails_open": trails_open,
+            "trails_total": trails_total,
+            "terrain_pct": terrain_pct,
+        }
 
         try:
             fc = fetch_nws_5day(meta["lat"], meta["lon"])
