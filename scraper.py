@@ -109,16 +109,13 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
         plain = re.sub(r"<[^>]+>", " ", html)
         plain = re.sub(r"\s+", " ", plain)
 
-        # Matches "Base Depth 22-32"" or "Base Depth 22""
         bm = re.search(r"Base\s*Depth\s+(\d+)(?:\s*-\s*\d+)?\"", plain, re.I)
         if bm:
             obs["base_depth"] = int(bm.group(1))
 
-        # Matches "Past 24 Hours 3"" (if "-" or 0, defaults to 0)
         sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\"", plain, re.I)
         obs["snow_24h"] = int(sm.group(1)) if sm else 0
 
-        # Matches open/total trails if listed
         tm = re.search(r"(\d+)\s*/\s*(\d+)\s*(?:Trails|Runs)", plain, re.I)
         if tm:
             obs["trails_open"] = int(tm.group(1))
@@ -126,7 +123,6 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
     except Exception as e:
         print(f"[WARN] SnoCountry Palisades fetch failed: {e}")
 
-    # Backup 1: Official USDA NRCS SNOTEL Station 784 (Squaw Valley Gold Coast, 8,010 ft) snow depth
     if "base_depth" not in obs or obs["base_depth"] == 0:
         try:
             end_d = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
@@ -144,7 +140,6 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
         except Exception as e:
             print(f"[WARN] SNOTEL 784 backup failed: {e}")
 
-    # Backup 2: Open-Meteo 24h snowfall only (never use raw model snow_depth for Sierra base)
     if "snow_24h" not in obs:
         try:
             url = (
@@ -248,12 +243,7 @@ def main():
         prev_base = prev.get("base_depth", 0)
         new_base = obs.get("base_depth", 0)
 
-        # Keep reported base depth if valid, falling back to prior base if fetch returned 0
-        if new_base > 0:
-            base_depth = new_base
-        else:
-            base_depth = prev_base
-
+        base_depth = new_base if new_base > 0 else prev_base
         prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
         season_total = prev_season + snow_24h
         snow_7d = compute_rolling_7d(data["history"], key, today_str, snow_24h)
