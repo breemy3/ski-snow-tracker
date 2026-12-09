@@ -1,5 +1,6 @@
 import json
 import re
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import urllib.request
@@ -68,33 +69,30 @@ def to_int(val, default=0) -> int:
 
 
 def fetch_all_snocountry_feeds() -> dict:
-    """Fetches structured JSON conditions for all 6 resorts in one call from SnoCountry's feed API."""
-    ids_csv = ",".join(meta["sc_id"] for meta in RESORTS.values())
-    url = f"https://feeds.snocountry.net/conditions.php?apiKey=SnoCountry.example&ids={ids_csv}"
-    payload = fetch_json(url)
-    items = payload.get("items", [])
-
+    """Fetches SnoCountry JSON one resort ID at a time so all 6 resorts return fresh data."""
     by_id = {}
-    for item in items:
-        rid = str(item.get("id", "")).strip()
-        # Use avgBaseDepthMin so base depth tracks true base stake (and reflects spring melt)
-        base_min = to_int(item.get("avgBaseDepthMin"), default=-1)
-        if base_min < 0:
-            base_min = to_int(item.get("avgBaseDepthMax"), default=-1)
+    for meta in RESORTS.values():
+        rid = str(meta["sc_id"]).strip()
+        url = f"https://feeds.snocountry.net/conditions.php?apiKey=SnoCountry.example&ids={rid}"
+        try:
+            payload = fetch_json(url)
+            for item in payload.get("items", []):
+                item_id = str(item.get("id", rid)).strip()
+                base_min = to_int(item.get("avgBaseDepthMin"), default=-1)
+                if base_min < 0:
+                    base_min = to_int(item.get("avgBaseDepthMax"), default=-1)
 
-        snow_24h = to_int(item.get("newSnowMin"), default=0)
-        season_tot = to_int(item.get("seasonTotal"), default=0)
-        trails_open = to_int(item.get("openDownHillTrails"), default=0)
-        trails_total = to_int(item.get("maxOpenDownHillTrails"), default=0)
-
-        by_id[rid] = {
-            "has_base": base_min >= 0,
-            "base_depth": max(base_min, 0),
-            "snow_24h": snow_24h,
-            "season_total": season_tot,
-            "trails_open": trails_open,
-            "trails_total": trails_total,
-        }
+                by_id[item_id] = {
+                    "has_base": base_min >= 0,
+                    "base_depth": max(base_min, 0),
+                    "snow_24h": to_int(item.get("newSnowMin"), default=0),
+                    "season_total": to_int(item.get("seasonTotal"), default=0),
+                    "trails_open": to_int(item.get("openDownHillTrails"), default=0),
+                    "trails_total": to_int(item.get("maxOpenDownHillTrails"), default=0),
+                }
+        except Exception as e:
+            print(f"[WARN] SnoCountry ID {rid} failed: {e}")
+        time.sleep(0.3)
     return by_id
 
 
