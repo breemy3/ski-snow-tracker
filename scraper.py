@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 import urllib.request
 
@@ -16,48 +16,46 @@ NWS_HEADERS = {
 
 RESORTS = {
     "keystone": {
+        "name": "Keystone",
         "lat": 39.5817,
         "lon": -105.9436,
-        "elev_m": 3425,
         "trails_total": 144,
-        "cos_url": "https://coloradoonskis.com/resorts/keystone/",
+        "sc_url": "https://snocountry.com/snow-report/colorado/keystone/",
     },
     "breckenridge": {
+        "name": "Breckenridge",
         "lat": 39.4806,
         "lon": -106.0667,
-        "elev_m": 3425,
         "trails_total": 192,
-        "cos_url": "https://coloradoonskis.com/resorts/breckenridge/",
+        "sc_url": "https://snocountry.com/snow-report/colorado/breckenridge/",
     },
     "beaver_creek": {
+        "name": "Beaver Creek",
         "lat": 39.6042,
         "lon": -106.5165,
-        "elev_m": 3290,
         "trails_total": 167,
-        "cos_url": "https://coloradoonskis.com/resorts/beaver-creek/",
+        "sc_url": "https://snocountry.com/snow-report/colorado/beaver-creek/",
     },
     "vail": {
+        "name": "Vail",
         "lat": 39.6061,
         "lon": -106.3550,
-        "elev_m": 3350,
         "trails_total": 278,
-        "cos_url": "https://coloradoonskis.com/resorts/vail/",
+        "sc_url": "https://snocountry.com/snow-report/colorado/vail/",
     },
     "crested_butte": {
+        "name": "Crested Butte",
         "lat": 38.8997,
         "lon": -106.9658,
-        "elev_m": 3260,
         "trails_total": 165,
-        "cos_url": "https://coloradoonskis.com/resorts/crested-butte/",
+        "sc_url": "https://snocountry.com/snow-report/colorado/crested-butte/",
     },
     "palisades_tahoe": {
+        "name": "Palisades Tahoe",
         "lat": 39.1969,
         "lon": -120.2356,
-        "elev_m": 2440,
         "trails_total": 296,
-        "cos_url": None,
-        "snocountry_url": "https://snocountry.com/snow-report/california/palisades-tahoe/",
-        "snotel_triplet": "784:CA:SNTL",
+        "sc_url": "https://snocountry.com/snow-report/california/palisades-tahoe/",
     },
 }
 
@@ -79,80 +77,37 @@ def to_int(val, default=0) -> int:
     return int(m.group(0)) if m else default
 
 
-def fetch_official_resort_mirror(url: str) -> dict:
-    """Extracts official resort-reported 24h snow, base depth, and open runs from ColoradoOnSkis."""
+def parse_snocountry_page(url: str) -> dict:
+    """Extracts 24h snow, base depth (lower bound of base-summit range), and open trails from SnoCountry."""
     html = fetch_text(url)
     plain = re.sub(r"<[^>]+>", " ", html)
     plain = re.sub(r"\s+", " ", plain)
 
-    m = re.search(
-        r"(\d+)\s*inch(?:es)?\s+of\s+new\s+snow\s+overnight\s+on\s+an\s+(\d+)-inch\s+base(?:,\s*and\s+(\d+)\s+of\s+(\d+)\s+runs\s+open)?",
-        plain,
-        re.I,
+    obs = {"has_base": False, "base_depth": 0, "snow_24h": 0, "trails_open": 0, "trails_total": 0}
+
+    # SnoCountry formats snow depth as either '22 - 32"' or '18"' near Snow Conditions / Base Depth
+    bm = (
+        re.search(r"Snow\s+Conditions[^\d]{0,80}(\d+)\s*(?:-\s*\d+)?\s*(?:\"|in)", plain, re.I)
+        or re.search(r"Base\s*(?:Depth)?[^\d]{0,30}(\d+)\s*(?:-\s*\d+)?\s*(?:\"|in)", plain, re.I)
+        or re.search(r"\b(\d{1,3})\s*-\s*\d{1,3}\s*\"", plain)
     )
-    if not m:
-        raise ValueError("Could not match resort report summary string")
+    if bm:
+        obs["base_depth"] = int(bm.group(1))
+        obs["has_base"] = True
 
-    return {
-        "snow_24h": int(m.group(1)),
-        "base_depth": int(m.group(2)),
-        "trails_open": int(m.group(3)) if m.group(3) else 0,
-        "trails_total": int(m.group(4)) if m.group(4) else 0,
-    }
+    # Past 24 Hours snowfall (e.g., 'Past 24 Hours 3"' or 'Past 24 Hours -')
+    sm = re.search(r"Past\s*24\s*Hours[^\d\-]{0,20}(\d+)\s*(?:\"|in)", plain, re.I)
+    if sm:
+        obs["snow_24h"] = int(sm.group(1))
 
-
-def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float, lon: float, elev_m: int) -> dict:
-    """Pulls Palisades Tahoe's official 6,200' base depth & 24h snow from Palisades Tahoe / SnoCountry."""
-    obs = {"has_base": False, "base_depth": 0, "snow_24h": 0}
-
-    # Primary: Palisades Tahoe official Mountain Report page
-    try:
-        official_html = fetch_text("https://www.palisadestahoe.com/mountain-information/mountain-report")
-        official_plain = re.sub(r"<[^>]+>", " ", official_html)
-        official_plain = re.sub(r"\s+", " ", official_plain)
-
-        om_base = re.search(r"Palisades\s+Base,\s*el\.\s*6200'[^\d]{0,40}(\d+)", official_plain, re.I)
-        if om_base:
-            obs["base_depth"] = int(om_base.group(1))
-            obs["has_base"] = True
-
-        om_24 = re.search(r"Last\s+24\s+Hour:\s*(\d+)\"", official_plain, re.I)
-        if om_24:
-            obs["snow_24h"] = int(om_24.group(1))
-
-        om_runs = re.search(r"(\d+)\s*/\s*(\d+)\s*Open\s*Trails", official_plain, re.I)
-        if om_runs:
-            obs["trails_open"] = int(om_runs.group(1))
-            obs["trails_total"] = int(om_runs.group(2))
-    except Exception as e:
-        print(f"[WARN] Palisades official page fetch failed: {e}")
-
-    # Backup: SnoCountry California report (matches "22-32\" Recent Snowfall")
-    if not obs["has_base"]:
-        try:
-            html = fetch_text(snocountry_url)
-            plain = re.sub(r"<[^>]+>", " ", html)
-            plain = re.sub(r"\s+", " ", plain)
-
-            bm = (
-                re.search(r"(\d+)\s*-\s*\d+\"\s*Recent\s+Snowfall", plain, re.I)
-                or re.search(r"Snow\s+Conditions[^\d]{0,60}(\d+)\s*-\s*\d+\"", plain, re.I)
-                or re.search(r"Base\s*(?:Depth)?[^\d]{0,20}(\d+)\"", plain, re.I)
-            )
-            if bm:
-                obs["base_depth"] = int(bm.group(1))
-                obs["has_base"] = True
-
-            sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\"", plain, re.I)
-            if sm:
-                obs["snow_24h"] = int(sm.group(1))
-
-            tm = re.search(r"Trails\s+Open\.?\s*(\d+)\s*/\s*(\d+)", plain, re.I)
-            if tm:
-                obs["trails_open"] = int(tm.group(1))
-                obs["trails_total"] = int(tm.group(2))
-        except Exception as e:
-            print(f"[WARN] SnoCountry Palisades fetch failed: {e}")
+    # Trails open (e.g., 'Trails Open 98 / 296' or '98 of 296 Trails')
+    tm = (
+        re.search(r"Trails\s*Open[^\d]{0,20}(\d+)\s*(?:/|of)\s*(\d+)", plain, re.I)
+        or re.search(r"(\d+)\s*(?:/|of)\s*(\d+)\s*Trails\s*Open", plain, re.I)
+    )
+    if tm:
+        obs["trails_open"] = int(tm.group(1))
+        obs["trails_total"] = int(tm.group(2))
 
     return obs
 
@@ -225,30 +180,19 @@ def main():
         cur_saved = existing_today.get(key, {})
         obs = {}
 
-        if meta.get("cos_url"):
-            try:
-                obs = fetch_official_resort_mirror(meta["cos_url"])
-                print(f"[OFFICIAL] {key}: 24h={obs['snow_24h']}\" base={obs['base_depth']}\" runs={obs['trails_open']}/{obs['trails_total']}")
-            except Exception as e:
-                print(f"[WARN] {key} mirror failed ({e})")
-        elif meta.get("snocountry_url"):
-            obs = fetch_palisades_report(
-                meta["snocountry_url"],
-                meta["snotel_triplet"],
-                meta["lat"],
-                meta["lon"],
-                meta["elev_m"],
+        try:
+            obs = parse_snocountry_page(meta["sc_url"])
+            print(
+                f"[LIVE] {key}: 24h={obs['snow_24h']}\" base={obs['base_depth']}\" "
+                f"(parsed={obs['has_base']}) trails={obs['trails_open']}/{obs['trails_total']}"
             )
-            print(f"[OFFICIAL-CA] {key}: 24h={obs.get('snow_24h', 0)}\" base={obs.get('base_depth', 0)}\"")
+        except Exception as e:
+            print(f"[WARN] {key} SnoCountry fetch failed: {e}")
 
         snow_24h = obs.get("snow_24h", cur_saved.get("snow_24h", 0))
         prev_base = prev.get("base_depth", 0)
-        if obs.get("has_base"):
-            base_depth = obs["base_depth"]
-        elif obs.get("base_depth", 0) > 0:
-            base_depth = obs["base_depth"]
-        else:
-            base_depth = prev_base
+        base_depth = obs["base_depth"] if obs.get("has_base") else prev_base
+
         prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
         season_total = prev_season + snow_24h
         snow_7d = compute_rolling_7d(data["history"], key, today_str, snow_24h)
