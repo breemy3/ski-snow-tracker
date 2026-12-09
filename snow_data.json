@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-09 08:36 AM MST",
+  "last_updated": "2026-12-09 08:45 AM MST",
   "history": {
     "2026-12-04": {
       "keystone": {
@@ -283,13 +283,13 @@
     },
     "2026-12-09": {
       "keystone": {
-        "snow_24h": 3,
-        "snow_7d": 11,
+        "snow_24h": 2,
+        "snow_7d": 10,
         "base_depth": 18,
-        "season_total": 46,
-        "trails_open": 21,
-        "trails_total": 144,
-        "terrain_pct": 15
+        "season_total": 44,
+        "trails_open": 22,
+        "trails_total": 140,
+        "terrain_pct": 16
       },
       "breckenridge": {
         "snow_24h": 1,
@@ -313,19 +313,19 @@
         "snow_24h": 0,
         "snow_7d": 7,
         "base_depth": 20,
-        "season_total": 46,
-        "trails_open": 55,
+        "season_total": 47,
+        "trails_open": 30,
         "trails_total": 278,
-        "terrain_pct": 20
+        "terrain_pct": 11
       },
       "crested_butte": {
         "snow_24h": 0,
         "snow_7d": 3,
-        "base_depth": 28,
+        "base_depth": 18,
         "season_total": 49,
-        "trails_open": 30,
-        "trails_total": 165,
-        "terrain_pct": 18
+        "trails_open": 16,
+        "trails_total": 157,
+        "terrain_pct": 10
       },
       "palisades_tahoe": {
         "snow_24h": 0,
