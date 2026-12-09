@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-09 08:32 AM MST",
+  "last_updated": "2026-12-09 08:35 AM MST",
   "history": {
     "2026-12-04": {
       "keystone": {
@@ -292,22 +292,22 @@
         "terrain_pct": 15
       },
       "breckenridge": {
-        "snow_24h": 0,
-        "snow_7d": 6,
+        "snow_24h": 1,
+        "snow_7d": 7,
         "base_depth": 18,
-        "season_total": 32,
-        "trails_open": 41,
-        "trails_total": 192,
-        "terrain_pct": 21
+        "season_total": 33,
+        "trails_open": 13,
+        "trails_total": 187,
+        "terrain_pct": 7
       },
       "beaver_creek": {
         "snow_24h": 0,
         "snow_7d": 7,
         "base_depth": 18,
         "season_total": 46,
-        "trails_open": 37,
-        "trails_total": 167,
-        "terrain_pct": 22
+        "trails_open": 15,
+        "trails_total": 176,
+        "terrain_pct": 9
       },
       "vail": {
         "snow_24h": 0,
@@ -330,11 +330,11 @@
       "palisades_tahoe": {
         "snow_24h": 0,
         "snow_7d": 13,
-        "base_depth": 22,
+        "base_depth": 14,
         "season_total": 88,
-        "trails_open": 98,
-        "trails_total": 296,
-        "terrain_pct": 33
+        "trails_open": 30,
+        "trails_total": 111,
+        "terrain_pct": 27
       }
     }
   },
