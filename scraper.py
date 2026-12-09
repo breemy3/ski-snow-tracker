@@ -102,51 +102,57 @@ def fetch_official_resort_mirror(url: str) -> dict:
 
 
 def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float, lon: float, elev_m: int) -> dict:
-    """Pulls Palisades Tahoe's 6,200' base depth & 24h snow from SnoCountry, with SNOTEL fallback."""
+    """Pulls Palisades Tahoe's official 6,200' base depth & 24h snow from Palisades Tahoe / SnoCountry."""
     obs = {"has_base": False, "base_depth": 0, "snow_24h": 0}
-    try:
-        html = fetch_text(snocountry_url)
-        plain = re.sub(r"<[^>]+>", " ", html)
-        plain = re.sub(r"\s+", " ", plain)
 
-        # Look specifically for the Base / 6,200 ft snow depth value first
-        bm = (
-            re.search(r"6,?200\s*ft[^\d]{0,25}(\d+)\s*\"", plain, re.I)
-            or re.search(r"Base\s*(?:Depth)?[^\d]{0,15}(\d+)\s*\"", plain, re.I)
-        )
-        if bm:
-            obs["base_depth"] = int(bm.group(1))
+    # Primary: Palisades Tahoe official Mountain Report page
+    try:
+        official_html = fetch_text("https://www.palisadestahoe.com/mountain-information/mountain-report")
+        official_plain = re.sub(r"<[^>]+>", " ", official_html)
+        official_plain = re.sub(r"\s+", " ", official_plain)
+
+        om_base = re.search(r"Palisades\s+Base,\s*el\.\s*6200'[^\d]{0,40}(\d+)", official_plain, re.I)
+        if om_base:
+            obs["base_depth"] = int(om_base.group(1))
             obs["has_base"] = True
 
-        sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\s*\"", plain, re.I)
-        if sm:
-            obs["snow_24h"] = int(sm.group(1))
+        om_24 = re.search(r"Last\s+24\s+Hour:\s*(\d+)\"", official_plain, re.I)
+        if om_24:
+            obs["snow_24h"] = int(om_24.group(1))
 
-        tm = re.search(r"(\d+)\s*/\s*(\d+)\s*(?:Trails|Runs)", plain, re.I)
-        if tm:
-            obs["trails_open"] = int(tm.group(1))
-            obs["trails_total"] = int(tm.group(2))
+        om_runs = re.search(r"(\d+)\s*/\s*(\d+)\s*Open\s*Trails", official_plain, re.I)
+        if om_runs:
+            obs["trails_open"] = int(om_runs.group(1))
+            obs["trails_total"] = int(om_runs.group(2))
     except Exception as e:
-        print(f"[WARN] SnoCountry Palisades fetch failed: {e}")
+        print(f"[WARN] Palisades official page fetch failed: {e}")
 
-    # Only use SNOTEL if SnoCountry could not parse a base reading at all
+    # Backup: SnoCountry California report (matches "22-32\" Recent Snowfall")
     if not obs["has_base"]:
         try:
-            end_d = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
-            start_d = (datetime.now(ZoneInfo("America/Los_Angeles")) - timedelta(days=3)).strftime("%Y-%m-%d")
-            snotel_url = (
-                f"https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data"
-                f"?stationTriplets={snotel_triplet}&elements=SNWD&duration=DAILY"
-                f"&beginDate={start_d}&endDate={end_d}"
+            html = fetch_text(snocountry_url)
+            plain = re.sub(r"<[^>]+>", " ", html)
+            plain = re.sub(r"\s+", " ", plain)
+
+            bm = (
+                re.search(r"(\d+)\s*-\s*\d+\"\s*Recent\s+Snowfall", plain, re.I)
+                or re.search(r"Snow\s+Conditions[^\d]{0,60}(\d+)\s*-\s*\d+\"", plain, re.I)
+                or re.search(r"Base\s*(?:Depth)?[^\d]{0,20}(\d+)\"", plain, re.I)
             )
-            sdata = fetch_json(snotel_url)
-            vals = sdata[0]["data"][0]["values"]
-            valid_depths = [v["value"] for v in vals if v.get("value") is not None]
-            if valid_depths:
-                obs["base_depth"] = round(float(valid_depths[-1]))
+            if bm:
+                obs["base_depth"] = int(bm.group(1))
                 obs["has_base"] = True
+
+            sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\"", plain, re.I)
+            if sm:
+                obs["snow_24h"] = int(sm.group(1))
+
+            tm = re.search(r"Trails\s+Open\.?\s*(\d+)\s*/\s*(\d+)", plain, re.I)
+            if tm:
+                obs["trails_open"] = int(tm.group(1))
+                obs["trails_total"] = int(tm.group(2))
         except Exception as e:
-            print(f"[WARN] SNOTEL 784 backup failed: {e}")
+            print(f"[WARN] SnoCountry Palisades fetch failed: {e}")
 
     return obs
 
