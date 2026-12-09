@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-09 08:20 AM MST",
+  "last_updated": "2026-12-09 08:21 AM MST",
   "history": {
     "2026-12-04": {
       "keystone": {
@@ -283,10 +283,10 @@
     },
     "2026-12-09": {
       "keystone": {
-        "snow_24h": 0,
-        "snow_7d": 8,
+        "snow_24h": 3,
+        "snow_7d": 11,
         "base_depth": 18,
-        "season_total": 43,
+        "season_total": 46,
         "trails_open": 21,
         "trails_total": 144,
         "terrain_pct": 15
@@ -301,10 +301,10 @@
         "terrain_pct": 21
       },
       "beaver_creek": {
-        "snow_24h": 0,
-        "snow_7d": 7,
+        "snow_24h": 1,
+        "snow_7d": 8,
         "base_depth": 18,
-        "season_total": 46,
+        "season_total": 47,
         "trails_open": 37,
         "trails_total": 167,
         "terrain_pct": 22
