@@ -109,7 +109,8 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
         plain = re.sub(r"<[^>]+>", " ", html)
         plain = re.sub(r"\s+", " ", plain)
 
-bm = re.search(r"(?:Base\s*Depth\s+)?(\d+)\s*-\s*\d+\"", plain, re.I) or re.search(r"Base\s*Depth\s+(\d+)\"", plain, re.I)        if bm:
+        bm = re.search(r"(?:Base\s*Depth\s+)?(\d+)\s*-\s*\d+\"", plain, re.I) or re.search(r"Base\s*Depth\s+(\d+)\"", plain, re.I)
+        if bm:
             obs["base_depth"] = int(bm.group(1))
 
         sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\"", plain, re.I)
