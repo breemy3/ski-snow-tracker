@@ -7,7 +7,7 @@ import urllib.request
 DATA_FILE = "snow_data.json"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept": "application/json,text/plain,*/*",
 }
 NWS_HEADERS = {
     "User-Agent": "(ski-snow-tracker, github-actions@users.noreply.github.com)",
@@ -16,100 +16,86 @@ NWS_HEADERS = {
 
 RESORTS = {
     "keystone": {
-        "name": "Keystone",
+        "sc_id": "303014",
         "lat": 39.5817,
         "lon": -105.9436,
         "trails_total": 144,
-        "sc_url": "https://snocountry.com/snow-report/colorado/keystone/",
     },
     "breckenridge": {
-        "name": "Breckenridge",
+        "sc_id": "303007",
         "lat": 39.4806,
         "lon": -106.0667,
         "trails_total": 192,
-        "sc_url": "https://snocountry.com/snow-report/colorado/breckenridge/",
     },
     "beaver_creek": {
-        "name": "Beaver Creek",
+        "sc_id": "303005",
         "lat": 39.6042,
         "lon": -106.5165,
         "trails_total": 167,
-        "sc_url": "https://snocountry.com/snow-report/colorado/beaver-creek/",
     },
     "vail": {
-        "name": "Vail",
+        "sc_id": "303023",
         "lat": 39.6061,
         "lon": -106.3550,
         "trails_total": 278,
-        "sc_url": "https://snocountry.com/snow-report/colorado/vail/",
     },
     "crested_butte": {
-        "name": "Crested Butte",
+        "sc_id": "303009",
         "lat": 38.8997,
         "lon": -106.9658,
         "trails_total": 165,
-        "sc_url": "https://snocountry.com/snow-report/colorado/crested-butte/",
     },
     "palisades_tahoe": {
-        "name": "Palisades Tahoe",
+        "sc_id": "916004",
         "lat": 39.1969,
         "lon": -120.2356,
         "trails_total": 296,
-        "sc_url": "https://snocountry.com/snow-report/california/palisades-tahoe/",
     },
 }
 
 
-def fetch_text(url: str, headers=None) -> str:
+def fetch_json(url: str, headers=None) -> dict:
     req = urllib.request.Request(url, headers=headers or HEADERS)
     with urllib.request.urlopen(req, timeout=25) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
-
-
-def fetch_json(url: str, headers=None) -> dict:
-    return json.loads(fetch_text(url, headers))
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
 
 def to_int(val, default=0) -> int:
-    if val is None:
+    if val is None or val == "":
         return default
     m = re.search(r"-?\d+", str(val))
     return int(m.group(0)) if m else default
 
 
-def parse_snocountry_page(url: str) -> dict:
-    """Extracts 24h snow, base depth (lower bound of base-summit range), and open trails from SnoCountry."""
-    html = fetch_text(url)
-    plain = re.sub(r"<[^>]+>", " ", html)
-    plain = re.sub(r"\s+", " ", plain)
+def fetch_all_snocountry_feeds() -> dict:
+    """Fetches structured JSON conditions for all 6 resorts in one call from SnoCountry's feed API."""
+    ids_csv = ",".join(meta["sc_id"] for meta in RESORTS.values())
+    url = f"https://feeds.snocountry.net/conditions.php?apiKey=SnoCountry.example&ids={ids_csv}"
+    payload = fetch_json(url)
+    items = payload.get("items", [])
 
-    obs = {"has_base": False, "base_depth": 0, "snow_24h": 0, "trails_open": 0, "trails_total": 0}
+    by_id = {}
+    for item in items:
+        rid = str(item.get("id", "")).strip()
+        # Use avgBaseDepthMin so base depth tracks true base stake (and reflects spring melt)
+        base_min = to_int(item.get("avgBaseDepthMin"), default=-1)
+        if base_min < 0:
+            base_min = to_int(item.get("avgBaseDepthMax"), default=-1)
 
-    # SnoCountry formats snow depth as either '22 - 32"' or '18"' near Snow Conditions / Base Depth
-    bm = (
-        re.search(r"Snow\s+Conditions[^\d]{0,80}(\d+)\s*(?:-\s*\d+)?\s*(?:\"|in)", plain, re.I)
-        or re.search(r"Base\s*(?:Depth)?[^\d]{0,30}(\d+)\s*(?:-\s*\d+)?\s*(?:\"|in)", plain, re.I)
-        or re.search(r"\b(\d{1,3})\s*-\s*\d{1,3}\s*\"", plain)
-    )
-    if bm:
-        obs["base_depth"] = int(bm.group(1))
-        obs["has_base"] = True
+        snow_24h = to_int(item.get("newSnowMin"), default=0)
+        season_tot = to_int(item.get("seasonTotal"), default=0)
+        trails_open = to_int(item.get("openDownHillTrails"), default=0)
+        trails_total = to_int(item.get("maxOpenDownHillTrails"), default=0)
 
-    # Past 24 Hours snowfall (e.g., 'Past 24 Hours 3"' or 'Past 24 Hours -')
-    sm = re.search(r"Past\s*24\s*Hours[^\d\-]{0,20}(\d+)\s*(?:\"|in)", plain, re.I)
-    if sm:
-        obs["snow_24h"] = int(sm.group(1))
-
-    # Trails open (e.g., 'Trails Open 98 / 296' or '98 of 296 Trails')
-    tm = (
-        re.search(r"Trails\s*Open[^\d]{0,20}(\d+)\s*(?:/|of)\s*(\d+)", plain, re.I)
-        or re.search(r"(\d+)\s*(?:/|of)\s*(\d+)\s*Trails\s*Open", plain, re.I)
-    )
-    if tm:
-        obs["trails_open"] = int(tm.group(1))
-        obs["trails_total"] = int(tm.group(2))
-
-    return obs
+        by_id[rid] = {
+            "has_base": base_min >= 0,
+            "base_depth": max(base_min, 0),
+            "snow_24h": snow_24h,
+            "season_total": season_tot,
+            "trails_open": trails_open,
+            "trails_total": trails_total,
+        }
+    return by_id
 
 
 def fetch_nws_5day(lat: float, lon: float) -> list:
@@ -175,31 +161,35 @@ def main():
     existing_today = data["history"].get(today_str, {})
     today_entry = {}
 
+    feed_by_id = {}
+    try:
+        feed_by_id = fetch_all_snocountry_feeds()
+        print(f"Fetched SnoCountry JSON feed for {len(feed_by_id)} resorts.")
+    except Exception as e:
+        print(f"[WARN] SnoCountry JSON feed failed: {e}")
+
     for key, meta in RESORTS.items():
         prev = last_known.get(key, {})
         cur_saved = existing_today.get(key, {})
-        obs = {}
-
-        try:
-            obs = parse_snocountry_page(meta["sc_url"])
-            print(
-                f"[LIVE] {key}: 24h={obs['snow_24h']}\" base={obs['base_depth']}\" "
-                f"(parsed={obs['has_base']}) trails={obs['trails_open']}/{obs['trails_total']}"
-            )
-        except Exception as e:
-            print(f"[WARN] {key} SnoCountry fetch failed: {e}")
+        obs = feed_by_id.get(meta["sc_id"], {})
 
         snow_24h = obs.get("snow_24h", cur_saved.get("snow_24h", 0))
         prev_base = prev.get("base_depth", 0)
-        base_depth = obs["base_depth"] if obs.get("has_base") else prev_base
+        base_depth = obs["base_depth"] if obs.get("has_base") and obs["base_depth"] > 0 else prev_base
 
         prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
-        season_total = prev_season + snow_24h
+        feed_season = obs.get("season_total", 0)
+        season_total = feed_season if feed_season >= prev_season and feed_season > 0 else (prev_season + snow_24h)
         snow_7d = compute_rolling_7d(data["history"], key, today_str, snow_24h)
 
         trails_open = obs.get("trails_open") or cur_saved.get("trails_open") or prev.get("trails_open", 0)
         trails_total = obs.get("trails_total") or cur_saved.get("trails_total") or prev.get("trails_total", meta["trails_total"])
         terrain_pct = round((trails_open / trails_total) * 100) if trails_total > 0 else 0
+
+        print(
+            f"[JSON] {key}: 24h={snow_24h}\" base={base_depth}\" season={season_total}\" "
+            f"(parsed={obs.get('has_base', False)}) trails={trails_open}/{trails_total}"
+        )
 
         today_entry[key] = {
             "snow_24h": snow_24h,
