@@ -102,19 +102,25 @@ def fetch_official_resort_mirror(url: str) -> dict:
 
 
 def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float, lon: float, elev_m: int) -> dict:
-    """Pulls Palisades Tahoe's official base depth & 24h snow from SnoCountry, with NRCS SNOTEL 784 backup."""
-    obs = {}
+    """Pulls Palisades Tahoe's 6,200' base depth & 24h snow from SnoCountry, with SNOTEL fallback."""
+    obs = {"has_base": False, "base_depth": 0, "snow_24h": 0}
     try:
         html = fetch_text(snocountry_url)
         plain = re.sub(r"<[^>]+>", " ", html)
         plain = re.sub(r"\s+", " ", plain)
 
-        bm = re.search(r"(?:Base\s*Depth\s+)?(\d+)\s*-\s*\d+\"", plain, re.I) or re.search(r"Base\s*Depth\s+(\d+)\"", plain, re.I)
+        # Look specifically for the Base / 6,200 ft snow depth value first
+        bm = (
+            re.search(r"6,?200\s*ft[^\d]{0,25}(\d+)\s*\"", plain, re.I)
+            or re.search(r"Base\s*(?:Depth)?[^\d]{0,15}(\d+)\s*\"", plain, re.I)
+        )
         if bm:
             obs["base_depth"] = int(bm.group(1))
+            obs["has_base"] = True
 
-        sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\"", plain, re.I)
-        obs["snow_24h"] = int(sm.group(1)) if sm else 0
+        sm = re.search(r"Past\s*24\s*Hours\s+(\d+)\s*\"", plain, re.I)
+        if sm:
+            obs["snow_24h"] = int(sm.group(1))
 
         tm = re.search(r"(\d+)\s*/\s*(\d+)\s*(?:Trails|Runs)", plain, re.I)
         if tm:
@@ -123,7 +129,8 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
     except Exception as e:
         print(f"[WARN] SnoCountry Palisades fetch failed: {e}")
 
-    if "base_depth" not in obs or obs["base_depth"] == 0:
+    # Only use SNOTEL if SnoCountry could not parse a base reading at all
+    if not obs["has_base"]:
         try:
             end_d = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
             start_d = (datetime.now(ZoneInfo("America/Los_Angeles")) - timedelta(days=3)).strftime("%Y-%m-%d")
@@ -137,20 +144,9 @@ def fetch_palisades_report(snocountry_url: str, snotel_triplet: str, lat: float,
             valid_depths = [v["value"] for v in vals if v.get("value") is not None]
             if valid_depths:
                 obs["base_depth"] = round(float(valid_depths[-1]))
+                obs["has_base"] = True
         except Exception as e:
             print(f"[WARN] SNOTEL 784 backup failed: {e}")
-
-    if "snow_24h" not in obs:
-        try:
-            url = (
-                f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-                f"&elevation={elev_m}&hourly=snowfall&past_hours=24&forecast_hours=1&precipitation_unit=inch"
-            )
-            res = fetch_json(url)
-            hourly_snow = [x for x in res.get("hourly", {}).get("snowfall", []) if x is not None]
-            obs["snow_24h"] = round(sum(hourly_snow))
-        except Exception:
-            obs["snow_24h"] = 0
 
     return obs
 
@@ -241,9 +237,12 @@ def main():
 
         snow_24h = obs.get("snow_24h", cur_saved.get("snow_24h", 0))
         prev_base = prev.get("base_depth", 0)
-        new_base = obs.get("base_depth", 0)
-
-        base_depth = new_base if new_base > 0 else prev_base
+        if obs.get("has_base"):
+            base_depth = obs["base_depth"]
+        elif obs.get("base_depth", 0) > 0:
+            base_depth = obs["base_depth"]
+        else:
+            base_depth = prev_base
         prev_season = prev.get("season_total", cur_saved.get("season_total", 0))
         season_total = prev_season + snow_24h
         snow_7d = compute_rolling_7d(data["history"], key, today_str, snow_24h)
