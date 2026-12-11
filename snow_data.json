@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-10 08:25 AM MST",
+  "last_updated": "2026-12-11 08:15 AM MST",
   "history": {
     "2026-12-04": {
       "keystone": {
@@ -392,42 +392,226 @@
         "trails_total": 111,
         "terrain_pct": 27
       }
+    },
+    "2026-12-11": {
+      "keystone": {
+        "snow_24h": 0,
+        "snow_7d": 12,
+        "base_depth": 17,
+        "season_total": 44,
+        "trails_open": 23,
+        "trails_total": 140,
+        "terrain_pct": 16
+      },
+      "breckenridge": {
+        "snow_24h": 0,
+        "snow_7d": 8,
+        "base_depth": 18,
+        "season_total": 33,
+        "trails_open": 13,
+        "trails_total": 187,
+        "terrain_pct": 7
+      },
+      "beaver_creek": {
+        "snow_24h": 0,
+        "snow_7d": 7,
+        "base_depth": 18,
+        "season_total": 47,
+        "trails_open": 15,
+        "trails_total": 176,
+        "terrain_pct": 9
+      },
+      "vail": {
+        "snow_24h": 0,
+        "snow_7d": 12,
+        "base_depth": 23,
+        "season_total": 53,
+        "trails_open": 38,
+        "trails_total": 278,
+        "terrain_pct": 14
+      },
+      "crested_butte": {
+        "snow_24h": 0,
+        "snow_7d": 6,
+        "base_depth": 18,
+        "season_total": 53,
+        "trails_open": 17,
+        "trails_total": 157,
+        "terrain_pct": 11
+      },
+      "palisades_tahoe": {
+        "snow_24h": 0,
+        "snow_7d": 13,
+        "base_depth": 14,
+        "season_total": 88,
+        "trails_open": 30,
+        "trails_total": 111,
+        "terrain_pct": 27
+      }
     }
   },
   "forecasts": {
     "keystone": [
       {
         "day": "Tod",
-        "snow": "0\"",
-        "high": 30,
-        "low": 13
-      },
-      {
-        "day": "Fri",
         "snow": "1-3\"",
-        "high": 32,
+        "high": 33,
         "low": 1
       },
       {
         "day": "Sat",
         "snow": "0-1\"",
         "high": 8,
-        "low": -13
+        "low": -12
       },
       {
         "day": "Sun",
         "snow": "0-1\"",
-        "high": 10,
-        "low": 3
+        "high": 9,
+        "low": 1
       },
       {
         "day": "Mon",
         "snow": "0-1\"",
-        "high": 14,
+        "high": 16,
+        "low": 8
+      },
+      {
+        "day": "Tue",
+        "snow": "0-1\"",
+        "high": 24,
         "low": 6
       }
     ],
     "breckenridge": [
+      {
+        "day": "Tod",
+        "snow": "1-3\"",
+        "high": 39,
+        "low": 2
+      },
+      {
+        "day": "Sat",
+        "snow": "0-1\"",
+        "high": 14,
+        "low": -11
+      },
+      {
+        "day": "Sun",
+        "snow": "0-1\"",
+        "high": 15,
+        "low": 0
+      },
+      {
+        "day": "Mon",
+        "snow": "0-1\"",
+        "high": 21,
+        "low": 8
+      },
+      {
+        "day": "Tue",
+        "snow": "0-1\"",
+        "high": 30,
+        "low": 6
+      }
+    ],
+    "beaver_creek": [
+      {
+        "day": "Tod",
+        "snow": "1-3\"",
+        "high": 39,
+        "low": 5
+      },
+      {
+        "day": "Sat",
+        "snow": "0-1\"",
+        "high": 17,
+        "low": -5
+      },
+      {
+        "day": "Sun",
+        "snow": "0-1\"",
+        "high": 16,
+        "low": 7
+      },
+      {
+        "day": "Mon",
+        "snow": "0-1\"",
+        "high": 23,
+        "low": 13
+      },
+      {
+        "day": "Tue",
+        "snow": "0-1\"",
+        "high": 31,
+        "low": 10
+      }
+    ],
+    "vail": [
+      {
+        "day": "Tod",
+        "snow": "1-3\"",
+        "high": 28,
+        "low": 0
+      },
+      {
+        "day": "Sat",
+        "snow": "0-1\"",
+        "high": 8,
+        "low": -8
+      },
+      {
+        "day": "Sun",
+        "snow": "0-1\"",
+        "high": 6,
+        "low": 2
+      },
+      {
+        "day": "Mon",
+        "snow": "1-2\"",
+        "high": 14,
+        "low": 11
+      },
+      {
+        "day": "Tue",
+        "snow": "0-1\"",
+        "high": 19,
+        "low": 10
+      }
+    ],
+    "crested_butte": [
+      {
+        "day": "Tod",
+        "snow": "1-3\"",
+        "high": 33,
+        "low": 4
+      },
+      {
+        "day": "Sat",
+        "snow": "0-1\"",
+        "high": 14,
+        "low": -8
+      },
+      {
+        "day": "Sun",
+        "snow": "0-1\"",
+        "high": 13,
+        "low": 2
+      },
+      {
+        "day": "Mon",
+        "snow": "0-1\"",
+        "high": 20,
+        "low": 8
+      },
+      {
+        "day": "Tue",
+        "snow": "0-1\"",
+        "high": 27,
+        "low": 6
+      }
+    ],
+    "palisades_tahoe": [
       {
         "day": "Tod",
         "snow": "0\"",
@@ -435,156 +619,28 @@
         "low": 15
       },
       {
-        "day": "Fri",
-        "snow": "1-3\"",
-        "high": 40,
-        "low": 1
-      },
-      {
-        "day": "Sat",
-        "snow": "0-1\"",
-        "high": 14,
-        "low": -10
-      },
-      {
-        "day": "Sun",
-        "snow": "0-1\"",
-        "high": 17,
-        "low": 3
-      },
-      {
-        "day": "Mon",
-        "snow": "0-1\"",
-        "high": 20,
-        "low": 6
-      }
-    ],
-    "beaver_creek": [
-      {
-        "day": "Tod",
-        "snow": "0\"",
-        "high": 36,
-        "low": 19
-      },
-      {
-        "day": "Fri",
-        "snow": "1-2\"",
-        "high": 39,
-        "low": 5
-      },
-      {
-        "day": "Sat",
-        "snow": "0-1\"",
-        "high": 16,
-        "low": -6
-      },
-      {
-        "day": "Sun",
-        "snow": "0-1\"",
-        "high": 17,
-        "low": 10
-      },
-      {
-        "day": "Mon",
-        "snow": "1-2\"",
-        "high": 21,
-        "low": 11
-      }
-    ],
-    "vail": [
-      {
-        "day": "Tod",
-        "snow": "0\"",
-        "high": 23,
-        "low": 14
-      },
-      {
-        "day": "Fri",
-        "snow": "1-3\"",
-        "high": 27,
-        "low": -1
-      },
-      {
-        "day": "Sat",
-        "snow": "0-1\"",
-        "high": 3,
-        "low": -9
-      },
-      {
-        "day": "Sun",
-        "snow": "0-1\"",
-        "high": 8,
-        "low": 3
-      },
-      {
-        "day": "Mon",
-        "snow": "1-2\"",
-        "high": 10,
-        "low": 7
-      }
-    ],
-    "crested_butte": [
-      {
-        "day": "Tod",
-        "snow": "0\"",
-        "high": 32,
-        "low": 14
-      },
-      {
-        "day": "Fri",
-        "snow": "1-3\"",
-        "high": 32,
-        "low": 4
-      },
-      {
-        "day": "Sat",
-        "snow": "0-1\"",
-        "high": 12,
-        "low": -8
-      },
-      {
-        "day": "Sun",
-        "snow": "0-1\"",
-        "high": 13,
-        "low": 3
-      },
-      {
-        "day": "Mon",
-        "snow": "0-1\"",
-        "high": 17,
-        "low": 5
-      }
-    ],
-    "palisades_tahoe": [
-      {
-        "day": "Tod",
-        "snow": "0-1\"",
-        "high": 47,
-        "low": 27
-      },
-      {
-        "day": "Fri",
-        "snow": "0-1\"",
-        "high": 37,
-        "low": 16
-      },
-      {
         "day": "Sat",
         "snow": "0\"",
         "high": 31,
-        "low": 18
+        "low": 13
       },
       {
         "day": "Sun",
         "snow": "0\"",
-        "high": 44,
+        "high": 45,
         "low": 25
       },
       {
         "day": "Mon",
         "snow": "0\"",
-        "high": 46,
-        "low": 25
+        "high": 49,
+        "low": 22
+      },
+      {
+        "day": "Tue",
+        "snow": "0\"",
+        "high": 48,
+        "low": 24
       }
     ]
   }
